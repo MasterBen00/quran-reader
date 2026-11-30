@@ -1,0 +1,95 @@
+const shellCachePrefix = 'quran-reader-shell:'
+const shellCache = `${shellCachePrefix}${SHELL_REVISION}`
+const shellUrls = new Set(SHELL_URLS)
+const packIndexName = 'quran-reader-pack-index-v1'
+const packCachePrefix = 'quran-reader-pack:'
+const downloadHeader = 'x-quran-pack-download'
+
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(shellCache)
+    await cache.addAll(SHELL_URLS.map(path => new Request(new URL(path, self.location.origin), { cache: 'reload' })))
+  })())
+})
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const obsolete = (await caches.keys()).filter(name => name.startsWith(shellCachePrefix) && name !== shellCache)
+    await Promise.all(obsolete.map(name => caches.delete(name)))
+    await self.clients.claim()
+  })())
+})
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event
+  const url = new URL(request.url)
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return
+
+  if (/^\/content\/(quran|hadith)\//.test(url.pathname)) {
+    if (request.headers.has(downloadHeader)) return
+    event.respondWith(readContent(request, url))
+  } else if (request.mode === 'navigate') {
+    event.respondWith(readNavigation(request))
+  } else if (shellUrls.has(url.pathname)) {
+    event.respondWith(fromShell(url.pathname).then(cached => cached ?? fetch(request)))
+  }
+})
+
+function fromShell(path) {
+  return caches.match(new URL(path, self.location.origin), { cacheName: shellCache })
+}
+
+async function readNavigation(request) {
+  try {
+    const response = await fetch(request)
+    if (response.ok) return response
+  } catch {
+    // Offline deep links use the Nuxt shell at '/', keeping the browser's original URL and hash.
+  }
+  return (await fromShell('/')) ?? Response.error()
+}
+
+async function readContent(request, url) {
+  if (shellUrls.has(url.pathname)) {
+    const index = await fromShell(url.pathname)
+    if (index) return index
+  }
+
+  let status = 503
+  try {
+    // Download management uses Cache Storage. Avoid keeping a second, implicit offline copy.
+    const response = await fetch(request, { cache: 'no-store' })
+    if (response.status === 200 && /^application\/(?:[\w.+-]+\+)?json\b/i.test(response.headers.get('content-type') ?? '')) return response
+    if (response.status < 500) status = 404
+  } catch {
+    // The saved copy remains usable when the network is unavailable.
+  }
+
+  const saved = await findSavedContent(request, url)
+  if (saved) return saved
+  return new Response(JSON.stringify({
+    error: status === 404 ? 'This text file is unavailable.' : 'This text file is unavailable offline.',
+  }), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
+}
+
+async function findSavedContent(request, url) {
+  const index = await caches.open(packIndexName)
+  const entries = await Promise.all((await index.keys()).map(async (key) => {
+    const response = await index.match(key)
+    return response?.json().catch(() => undefined)
+  }))
+  const packs = entries.filter(pack => pack?.cacheName?.startsWith(packCachePrefix))
+
+  for (const { cacheName } of packs) {
+    const response = await caches.match(request, { cacheName })
+    if (response) return response
+  }
+
+  // A shell update can request a newer version before a previously saved pack has been replaced.
+  if (url.searchParams.has('v') && [...url.searchParams.keys()].every(key => key === 'v')) {
+    for (const { cacheName } of packs) {
+      const response = await caches.match(request, { cacheName, ignoreSearch: true })
+      if (response) return response
+    }
+  }
+}

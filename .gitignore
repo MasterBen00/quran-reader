@@ -1,0 +1,14 @@
+.nuxt/
+.output/
+dist/
+.nitro/
+.wrangler/
+node_modules/
+.env
+.env.*
+!.env.example
+.playwright/
+.idea/
+__pycache__/
+.source-cache/
+*.tsbuildinfo
