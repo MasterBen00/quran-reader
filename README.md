@@ -22,6 +22,8 @@ Open http://127.0.0.1:8793. Select **Download Quran** or save a Hadith collectio
 
 ## Cloudflare Workers Free
 
+The production reader is available at [quran.baniamin.com](https://quran.baniamin.com/).
+
 The included Wrangler config serves Nuxt's static export. Text and search run from static assets and browser storage. The app requires no database or secret. If a later feature needs D1, the design calls for an isolated schema in the existing Bookshelf database.
 
 ```sh
