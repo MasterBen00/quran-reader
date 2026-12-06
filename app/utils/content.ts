@@ -122,8 +122,16 @@ export function plainNotes(text: string) {
   return text.replace(/<\/?b>/gi, "");
 }
 
+export function normalizeNumerals(value: string) {
+  return value.normalize("NFKC").replace(/[০-৯٠-٩۰-۹]/g, (digit) => {
+    const code = digit.charCodeAt(0);
+    const zero = code >= 0x09e6 ? 0x09e6 : code >= 0x06f0 ? 0x06f0 : 0x0660;
+    return String(code - zero);
+  });
+}
+
 export function foldSearch(text: string) {
-  return text.normalize("NFKC").toLocaleLowerCase()
+  return normalizeNumerals(text).toLocaleLowerCase()
     .replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g, "")
     .replace(/[إأٱآ]/g, "ا")
     .replace(/[‘’'ʻʿ-]/g, " ")
@@ -132,8 +140,7 @@ export function foldSearch(text: string) {
 }
 
 export function parseReference(text: string) {
-  const normalized = text.trim().replace(/[০-৯]/g, (digit) => String(digit.charCodeAt(0) - 0x09e6))
-    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660));
+  const normalized = normalizeNumerals(text).trim();
   const match = /^(\d{1,3})\s*[:.]\s*(\d{1,3})$/.exec(normalized);
   return match ? { surah: Number(match[1]), ayah: Number(match[2]) } : undefined;
 }
