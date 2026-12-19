@@ -2,7 +2,9 @@
 import { ArrowUpRight, Bookmark, BookOpen, Download, Trash2 } from "@lucide/vue";
 import { getHadithManifest, type QuranManifest } from "~/utils/content";
 
-const { bookmarks, lastQuran, lastHadith, toggleBookmark } = useReadingState();
+import { parseReadingBackup, type ReadingBackup } from "~/utils/reading-backup";
+
+const { bookmarks, lastQuran, lastHadith, toggleBookmark, settings, restoreBackup } = useReadingState();
 const { saved, progress, error, remove } = useDownloads();
 const { data: quran } = useNuxtData<QuranManifest>("quran-index");
 const { data: hadith } = useAsyncData("hadith-index", getHadithManifest, { lazy: true, server: false });
@@ -10,6 +12,44 @@ const tab = ref<"bookmarks" | "downloads">("bookmarks");
 const removing = ref<string>();
 const route = useRoute();
 watch(() => route.query.view, (view) => { tab.value = view === "downloads" ? "downloads" : "bookmarks"; }, { immediate: true });
+const backup = ref<ReadingBackup>();
+const backupMessage = ref('');
+let selection = 0;
+
+function downloadBackup() {
+  const data: ReadingBackup = { version: 1, bookmarks: bookmarks.value, quran: lastQuran.value, hadith: lastHadith.value, settings: settings.value };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'quran-hadith-reading-backup.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function readBackup(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  const request = ++selection;
+  backup.value = undefined;
+  backupMessage.value = '';
+  try {
+    if (file.size > 2_000_000) throw new Error('File too large');
+    const parsed = parseReadingBackup(await file.text());
+    if (request === selection) backup.value = parsed;
+  } catch {
+    if (request === selection) backupMessage.value = 'Choose a valid Quran & Hadith reading backup under 2 MB.';
+  }
+}
+
+function applyBackup() {
+  if (!backup.value) return;
+  const added = restoreBackup(backup.value);
+  backupMessage.value = `Backup imported. ${added} new bookmark${added === 1 ? '' : 's'} added.`;
+  backup.value = undefined;
+}
+
 const downloads = computed(() => saved.value.map((id) => {
   const collection = hadith.value?.collections.find((item) => "hadith-" + item.id === id);
   const title = id === "quran" ? "The Quran" : collection?.title ?? "Hadith collection";
@@ -30,6 +70,22 @@ async function removeDownload(id: string) {
   <section class="page saved-page">
     <header class="page-toolbar"><div class="breadcrumb"><NuxtLink to="/quran/1">Quran &amp; Hadith</NuxtLink><span aria-hidden="true">/</span><strong>Saved</strong></div></header>
     <header class="page-heading"><h1>Saved</h1><p>Your bookmarks, reading position, and offline downloads.</p></header>
+
+    <details class="reading-backup">
+      <summary>Reading backup</summary>
+      <p>Transfer bookmarks, reading positions, and settings to another device.</p>
+      <button type="button" class="button" @click="downloadBackup">Download backup</button>
+      <label>Import backup <input type="file" accept=".json,application/json" @change="readBackup"></label>
+      <div v-if="backup" class="notice">
+        <p>{{ backup.bookmarks.length }} bookmarks · {{ backup.settings.theme }} theme</p>
+        <p v-if="backup.quran">Quran position · {{ backup.quran.label }} {{ backup.quran.surah }}:{{ backup.quran.ayah }}</p>
+        <p v-if="backup.hadith">Hadith position · {{ backup.hadith.label }}</p>
+        <p>Import merges bookmarks and applies the settings and reading positions in the file.</p>
+        <button type="button" class="button primary" @click="applyBackup">Import reading backup</button>
+        <button type="button" class="button" @click="backup = undefined">Cancel</button>
+      </div>
+      <p v-if="backupMessage" role="status">{{ backupMessage }}</p>
+    </details>
 
     <section v-if="lastQuran || lastHadith" class="resume-choices" aria-label="Continue reading">
       <NuxtLink v-if="lastQuran" class="resume-card" :to="'/quran/' + lastQuran.surah + '#ayah-' + lastQuran.ayah">
@@ -73,6 +129,10 @@ async function removeDownload(id: string) {
 </template>
 
 <style scoped>
+.reading-backup { margin-bottom: 21px; }
+.reading-backup summary { cursor: pointer; font-weight: 600; }
+.reading-backup label { display: block; margin-block: 10px; }
+.reading-backup label input { display: block; max-width: 100%; }
 .saved-page { max-width: 1120px; }
 .resume-choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 250px),1fr)); gap: 12px; margin-bottom: 21px; }
 .resume-card { display: grid; grid-template-columns: 20px minmax(0,1fr) 16px; gap: 10px; align-items:center; min-height: 69px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); background: var(--selection); text-decoration: none; }

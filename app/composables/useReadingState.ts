@@ -1,3 +1,5 @@
+import type { ReadingBackup } from '../utils/reading-backup'
+
 export type Paper = "light" | "sepia" | "dark";
 export interface Settings {
   theme: Paper;
@@ -67,5 +69,22 @@ export function useReadingState() {
     writeLocal("bookmarks", bookmarks.value);
   }
 
-  return { settings, changeSettings, lastQuran, lastHadith, setQuranPosition, setHadithPosition, bookmarks, isBookmarked, toggleBookmark };
+  function restoreBackup(backup: ReadingBackup) {
+    let added = 0;
+    const next = new Map(bookmarks.value.map(mark => [mark.kind + ':' + mark.id, mark]));
+    for (const mark of backup.bookmarks) {
+      const key = mark.kind + ':' + mark.id;
+      if (next.has(key)) continue;
+      next.set(key, mark);
+      added += 1;
+    }
+    bookmarks.value = [...next.values()];
+    writeLocal("bookmarks", bookmarks.value);
+    changeSettings(backup.settings);
+    if (backup.quran) setQuranPosition(backup.quran);
+    if (backup.hadith) setHadithPosition(backup.hadith);
+    return added;
+  }
+
+  return { restoreBackup, settings, changeSettings, lastQuran, lastHadith, setQuranPosition, setHadithPosition, bookmarks, isBookmarked, toggleBookmark };
 }
