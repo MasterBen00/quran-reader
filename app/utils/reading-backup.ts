@@ -1,5 +1,6 @@
 import type { Bookmark, HadithPosition, QuranPosition, Settings } from '../composables/useReadingState'
 import { hadithPath } from './hadith'
+import { isVerseId } from './memorise'
 
 export interface ReadingBackup {
   version: 1
@@ -7,6 +8,7 @@ export interface ReadingBackup {
   settings: Settings
   quran?: QuranPosition
   hadith?: HadithPosition
+  memorised?: string[]
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -47,6 +49,11 @@ export function parseReadingBackup(text: string): ReadingBackup {
     const position = file.hadith
     if (!record(position) || !segment(position.collection) || !segment(position.book) || !segment(position.hadith) || !label(position.label)) invalid()
     result.hadith = { collection: position.collection, book: position.book, hadith: position.hadith, label: position.label }
+  }
+  // Backups made before memorisation mode have no list.
+  if (file.memorised !== undefined) {
+    if (!Array.isArray(file.memorised) || !file.memorised.every(isVerseId)) invalid()
+    result.memorised = [...new Set(file.memorised)]
   }
   for (const mark of file.bookmarks) {
     if (!record(mark) || !label(mark.label) || (mark.detail !== undefined && !label(mark.detail)) || typeof mark.path !== 'string') invalid()

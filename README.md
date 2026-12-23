@@ -2,6 +2,8 @@
 
 An offline reader for all 114 surahs of the Quran in Arabic with Bengali and English translations. Browse by surah or juz, look up verses, save bookmarks, and continue from your last position. The Hadith library includes Arabic editions of the Six Books and a separate trilingual selection from HadeethEnc.
 
+Choose **Memorise** above a surah to hide the Arabic text. Tap a verse or use **Next word** to reveal it word by word, or show the whole verse, then mark it as memorised. Browsers without the CSS Custom Highlight API show whole verses only. Marks stay in this browser and are included in the reading backup.
+
 ## Run locally
 
 Use Node.js 22.18 or newer. Content verification scripts use Python 3.

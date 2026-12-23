@@ -1,4 +1,5 @@
 import type { ReadingBackup } from '../utils/reading-backup'
+import { cleanVerseIds } from '../utils/memorise'
 
 export type Paper = "light" | "sepia" | "dark";
 export interface Settings {
@@ -40,6 +41,7 @@ export function useReadingState() {
   const lastQuran = useState<QuranPosition | undefined>("last-quran", () => readLocal("quran", undefined));
   const lastHadith = useState<HadithPosition | undefined>("last-hadith", () => readLocal("hadith", undefined));
   const bookmarks = useState<Bookmark[]>("reader-bookmarks", () => readLocal("bookmarks", []));
+  const memorised = useState<string[]>("memorised-verses", () => cleanVerseIds(readLocal("memorised", [])));
 
   function changeSettings(updates: Partial<Settings>) {
     settings.value = { ...settings.value, ...updates };
@@ -69,6 +71,13 @@ export function useReadingState() {
     writeLocal("bookmarks", bookmarks.value);
   }
 
+  function toggleMemorised(id: string) {
+    memorised.value = memorised.value.includes(id)
+      ? memorised.value.filter((verse) => verse !== id)
+      : [...memorised.value, id];
+    writeLocal("memorised", memorised.value);
+  }
+
   function restoreBackup(backup: ReadingBackup) {
     let added = 0;
     const next = new Map(bookmarks.value.map(mark => [mark.kind + ':' + mark.id, mark]));
@@ -80,11 +89,15 @@ export function useReadingState() {
     }
     bookmarks.value = [...next.values()];
     writeLocal("bookmarks", bookmarks.value);
+    if (backup.memorised?.length) {
+      memorised.value = [...new Set([...memorised.value, ...backup.memorised])];
+      writeLocal("memorised", memorised.value);
+    }
     changeSettings(backup.settings);
     if (backup.quran) setQuranPosition(backup.quran);
     if (backup.hadith) setHadithPosition(backup.hadith);
     return added;
   }
 
-  return { restoreBackup, settings, changeSettings, lastQuran, lastHadith, setQuranPosition, setHadithPosition, bookmarks, isBookmarked, toggleBookmark };
+  return { restoreBackup, settings, changeSettings, lastQuran, lastHadith, setQuranPosition, setHadithPosition, bookmarks, isBookmarked, toggleBookmark, memorised, toggleMemorised };
 }

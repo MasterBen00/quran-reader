@@ -4,7 +4,7 @@ import { getHadithManifest, type QuranManifest } from "~/utils/content";
 
 import { parseReadingBackup, type ReadingBackup } from "~/utils/reading-backup";
 
-const { bookmarks, lastQuran, lastHadith, toggleBookmark, settings, restoreBackup } = useReadingState();
+const { bookmarks, lastQuran, lastHadith, toggleBookmark, settings, restoreBackup, memorised } = useReadingState();
 const { saved, progress, error, remove } = useDownloads();
 const { data: quran } = useNuxtData<QuranManifest>("quran-index");
 const { data: hadith } = useAsyncData("hadith-index", getHadithManifest, { lazy: true, server: false });
@@ -17,7 +17,7 @@ const backupMessage = ref('');
 let selection = 0;
 
 function downloadBackup() {
-  const data: ReadingBackup = { version: 1, bookmarks: bookmarks.value, quran: lastQuran.value, hadith: lastHadith.value, settings: settings.value };
+  const data: ReadingBackup = { version: 1, bookmarks: bookmarks.value, quran: lastQuran.value, hadith: lastHadith.value, settings: settings.value, memorised: memorised.value };
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
@@ -45,8 +45,11 @@ async function readBackup(event: Event) {
 
 function applyBackup() {
   if (!backup.value) return;
+  const before = memorised.value.length;
   const added = restoreBackup(backup.value);
+  const verses = memorised.value.length - before;
   backupMessage.value = `Backup imported. ${added} new bookmark${added === 1 ? '' : 's'} added.`;
+  if (verses) backupMessage.value += ` ${verses} memorised verse${verses === 1 ? '' : 's'} added.`;
   backup.value = undefined;
 }
 
@@ -73,14 +76,15 @@ async function removeDownload(id: string) {
 
     <details class="reading-backup">
       <summary>Reading backup</summary>
-      <p>Transfer bookmarks, reading positions, and settings to another device.</p>
+      <p>Transfer bookmarks, memorised verses, reading positions, and settings to another device.</p>
       <button type="button" class="button" @click="downloadBackup">Download backup</button>
       <label>Import backup <input type="file" accept=".json,application/json" @change="readBackup"></label>
       <div v-if="backup" class="notice">
         <p>{{ backup.bookmarks.length }} bookmarks · {{ backup.settings.theme }} theme</p>
         <p v-if="backup.quran">Quran position · {{ backup.quran.label }} {{ backup.quran.surah }}:{{ backup.quran.ayah }}</p>
         <p v-if="backup.hadith">Hadith position · {{ backup.hadith.label }}</p>
-        <p>Import merges bookmarks and applies the settings and reading positions in the file.</p>
+        <p v-if="backup.memorised?.length">{{ backup.memorised.length }} memorised verses</p>
+        <p>Import merges bookmarks and memorised verses and applies the settings and reading positions in the file.</p>
         <button type="button" class="button primary" @click="applyBackup">Import reading backup</button>
         <button type="button" class="button" @click="backup = undefined">Cancel</button>
       </div>

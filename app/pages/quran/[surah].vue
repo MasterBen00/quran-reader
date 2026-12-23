@@ -4,7 +4,7 @@ import { getQuranManifest, getQuranSurah, plainNotes, quranPack, type QuranSurah
 
 const route = useRoute();
 const { data: manifest, status: indexStatus, refresh: refreshIndex } = useAsyncData("quran-index", getQuranManifest, { lazy: true, server: false });
-const { settings, changeSettings, toggleBookmark, isBookmarked, setQuranPosition } = useReadingState();
+const { settings, changeSettings, toggleBookmark, isBookmarked, setQuranPosition, memorised, toggleMemorised } = useReadingState();
 const { saved, progress, error: downloadError, download } = useDownloads();
 const openSettings = inject<() => void>("open-reading-settings");
 const openSearch = inject<() => void>("open-quran-search");
@@ -12,7 +12,11 @@ const id = computed(() => Number(route.params.surah));
 const surah = computed(() => manifest.value?.surahs.find((group) => group.id === id.value));
 const pack = computed(() => manifest.value ? quranPack(manifest.value) : undefined);
 const chapter = shallowRef<QuranSurah>();
-const mode = ref<"verses" | "arabic">("verses");
+const mode = ref<"verses" | "arabic" | "memorise">("verses");
+const memorisedVerses = computed(() => new Set(memorised.value));
+const memorisedCount = computed(() => chapter.value?.verses.filter((verse) => memorisedVerses.value.has(id.value + ":" + verse.id)).length ?? 0);
+// Changing the key hides every verse again.
+const memoriseRound = ref(0);
 const status = ref<"loading" | "ready" | "missing" | "error">("loading");
 const audio = ref<{ playVerse: (ayah: number) => Promise<void> }>();
 const activeVerse = ref<number>();
@@ -164,16 +168,21 @@ function retry() {
             <div class="segment" aria-label="Reading layout">
               <button type="button" :aria-pressed="mode === 'verses'" @click="mode = 'verses'">Verses</button>
               <button type="button" :aria-pressed="mode === 'arabic'" @click="mode = 'arabic'">Arabic</button>
+              <button type="button" :aria-pressed="mode === 'memorise'" @click="mode = 'memorise'">Memorise</button>
             </div>
-            <div v-if="mode === 'verses'" class="reading-languages" aria-label="Show translations">
+            <div v-if="mode !== 'arabic'" class="reading-languages" aria-label="Show translations">
               <button class="chip" type="button" lang="bn" :aria-pressed="settings.showBengali" @click="changeSettings({ showBengali: !settings.showBengali })">বাংলা</button>
               <button class="chip" type="button" :aria-pressed="settings.showEnglish" @click="changeSettings({ showEnglish: !settings.showEnglish })">English</button>
+            </div>
+            <div v-if="mode === 'memorise'" class="memorise-summary">
+              <p>{{ memorisedCount }} of {{ surah.verseCount }} verses memorised. Tap hidden text to reveal it.</p>
+              <button type="button" class="button" @click="memoriseRound++">Hide all verses</button>
             </div>
           </div>
         </header>
         <QuranAudio ref="audio" :surah="id" :verse-count="surah.verseCount" @active="follow" />
         <p v-if="chapter.bismillah" class="verse-ar bismillah" lang="ar" dir="rtl">{{ chapter.bismillah }}</p>
-        <div v-if="mode === 'verses'" class="verse-list">
+        <div v-if="mode !== 'arabic'" class="verse-list">
           <section v-for="verse in chapter.verses" :id="'ayah-' + verse.id" :key="verse.id" :data-quran-ayah="verse.id" class="verse-entry" :class="{ 'active-verse': activeVerse === verse.id }" :aria-label="'Ayah ' + verse.id">
             <div class="verse-line">
               <div class="verse-actions">
@@ -181,7 +190,8 @@ function retry() {
                 <button type="button" class="button icon verse-icon" :aria-label="'Bookmark verse ' + id + ':' + verse.id" :aria-pressed="isBookmarked('quran', id + ':' + verse.id)" @click="mark(verse)"><Bookmark :fill="isBookmarked('quran', id + ':' + verse.id) ? 'currentColor' : 'none'" /></button>
                 <button type="button" class="button icon verse-icon play-verse" :aria-label="'Play verse ' + id + ':' + verse.id" @click="audio?.playVerse(verse.id)"><Play /></button>
               </div>
-              <p class="verse-ar" lang="ar" dir="rtl">{{ verse.ar }}</p>
+              <MemoriseVerse v-if="mode === 'memorise'" :key="memoriseRound" :text="verse.ar" :reference="id + ':' + verse.id" :memorised="memorisedVerses.has(id + ':' + verse.id)" @toggle-memorised="toggleMemorised(id + ':' + verse.id)" />
+              <p v-else class="verse-ar" lang="ar" dir="rtl">{{ verse.ar }}</p>
             </div>
             <div v-if="settings.showBengali" class="translation-row">
               <span class="language-name" lang="bn">বাংলা</span><div><p class="translation" lang="bn" dir="ltr">{{ plainNotes(verse.bn) }}</p><details v-if="verse.bnNotes" class="verse-note"><summary lang="bn">টীকা</summary><p lang="bn">{{ plainNotes(verse.bnNotes) }}</p></details></div>
@@ -214,6 +224,8 @@ function retry() {
 .reader-controls .segment { min-width: 210px; border-radius: 999px; }
 .reader-controls .segment button { flex: 1; min-width: 96px; border-radius: 999px; }
 .reading-languages { display: flex; gap: 7px; }
+.memorise-summary { display: grid; justify-items: center; gap: 9px; }
+.surah-heading .memorise-summary p { margin-top: 0; font-size: 14px; }
 .audio-panel { display: flex; align-items:center; justify-content:center; flex-wrap:wrap; gap: 8px; margin: 0 0 18px; color: var(--muted); font-size: 12px; }
 :deep(.audio-panel p) { margin:0; }
 :deep(.audio-panel .audio-error) { flex-basis: 100%; text-align:center; }
