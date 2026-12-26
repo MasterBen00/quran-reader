@@ -49,3 +49,7 @@ python scripts/import-hadith.py --check
 - [Reader design](docs/superpowers/specs/2026-12-01-quran-reader-design.md)
 
 Quran translations and notes are supplied by QuranEnc. Arabic Quran text comes from Tanzil. Audio streams online from MP3 Quran. English and Bengali full-book Hadith translations are linked by edition, while the HadeethEnc selection can be read in the app. The Arabic Tirmidhi source has eight empty entries listed in the Hadith source notes.
+
+## Licence
+
+The code is open source under the [MIT licence](LICENSE). The Quran and hadith texts, translations and audio are not part of this licence and keep the terms of their sources.
